@@ -216,7 +216,7 @@ A field with errors renders its control with `aria-invalid="true"` and an `aria-
 
 | Function | Renders |
 |----------|---------|
-| `form_field model name errors` | One field with its label, description and errors, by the name it renders with (the `name` tag, nested as `address.city`). A group renders with all its fields. |
+| `form_field model name errors [attributes…]` | One field with its label, description and errors, by the name it renders with (the `name` tag, nested as `address.city`). A group renders with all its fields. Attributes for the control follow the errors (see [Attributes of a Field](#attributes-of-a-field)). |
 | `form_errors errors name` | The messages for one field, as `[]string` (also `errors.Messages(name)` in Go). |
 | `form_open model [attributes…]` | The opening `<form>` tag with its attributes, and the hidden fields: the CSRF token, the honeypot and `Info.Hidden`. Attributes of the template's own follow the model (see [Attributes in the Template](#attributes-in-the-template)). |
 | `form_hidden model` | The hidden fields of `form_open` alone, for a `<form>` tag you write yourself. |
@@ -257,6 +257,23 @@ form: no field "nmae" (fields: name, email, address, address.city)
 
 From Go, `Open(loc, model, attributes...)` renders the same. A template that has to write the `<form>` tag itself renders the hidden fields with `{{ form_hidden .Form }}` (`Hidden(loc, model)` in Go).
 
+### Attributes of a Field
+
+`form_field` takes attributes for the control after the errors, for what go-form has no tag for, such as the keyboard a phone shows. They are name/value pairs and `template.HTMLAttr` values, as for `form_open`:
+
+```gohtml
+{{ form_field .Form "amount" .Errors "inputmode" "decimal" }}
+{{ form_field .Form "city" .Errors "id" "delivery-city" "autofocus" nil (htmxAttrs …) }}
+```
+
+- `id` takes the place of the field's id, also where its label, description and errors refer to it. `Info.IDPrefix` does not go before it.
+- `class`, `style` and `aria-describedby` add to what the control has. Any other attribute replaces the one of the same name, such as the `placeholder` or `max` of the struct tags; given twice, the last one counts.
+- `name`, `type` and `value` come from the model; giving them is an error. So are attributes for a group of nested fields, which has no control of its own.
+- On a group of radio buttons or a multicheckbox they go on every option.
+- Values are escaped, and event handlers and `nil` work as for `form_open`.
+
+They work with the templates of a theme of your own too: they go on each `input`, `select` and `textarea` with the name of the field.
+
 ### Hidden Fields
 
 `Info.Hidden` adds hidden inputs to the form, such as the page to return to. `form_open` and `form_render` render them after the CSRF token and the honeypot, one input per value, in name order:
@@ -286,7 +303,7 @@ The template functions are methods of `*form.Form` too, for applications that wr
 | Method | Template function |
 |--------|-------------------|
 | `Render(loc, model, errs)` | `form_render_localized` |
-| `Field(loc, model, name, errs)` | `form_field_localized` |
+| `Field(loc, model, name, errs, attributes...)` | `form_field_localized`, with or without attributes |
 | `Open(loc, model, attributes...)` | `form_open_localized`, with or without attributes |
 | `Hidden(loc, model)` | `form_hidden_localized` |
 | `Buttons(loc, model)` | `form_buttons_localized` |

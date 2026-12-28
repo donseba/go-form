@@ -292,10 +292,11 @@ func (p *renderPlan) formTemplate(attrs []formAttribute) (formTemplateData, temp
 	return formTemplateData{Field: field, Loc: p.loc}, funcs
 }
 
-// renderField renders one field, or a group with its fields.
-func (f *Form) renderField(p *renderPlan, field types.FormField) (template.HTML, error) {
+// renderField renders one field with the attributes a template gave its
+// control (attrs), or a group with its fields.
+func (f *Form) renderField(p *renderPlan, field types.FormField, attrs ...formAttribute) (template.HTML, error) {
 	if field.Type != types.FieldTypeGroup {
-		return f.themeFieldHTML(p.theme, p.loc, field, p.errors)
+		return f.themeFieldHTML(p.theme, p.loc, field, p.errors, attrs...)
 	}
 
 	funcs := template.FuncMap{
@@ -310,13 +311,19 @@ func (f *Form) renderField(p *renderPlan, field types.FormField) (template.HTML,
 	return f.themeExec(p.theme, "group", map[string]any{"Field": field, "Loc": p.loc}, funcs)
 }
 
-func (f *Form) formField(v any, name string, errs FieldErrors) (template.HTML, error) {
-	return f.formFieldLocalized(&DefaultLocalizer{}, v, name, errs)
+func (f *Form) formField(v any, name string, errs FieldErrors, attrs ...any) (template.HTML, error) {
+	return f.formFieldLocalized(&DefaultLocalizer{}, v, name, errs, attrs...)
 }
 
 // formFieldLocalized renders the field named name of v (as rendered, such as
-// "address.city") with its label, description and errors.
-func (f *Form) formFieldLocalized(loc types.Localizer, v any, name string, errs FieldErrors) (template.HTML, error) {
+// "address.city") with its label, description and errors, and the attributes
+// the template gives its control (attrs, see fieldAttributes).
+func (f *Form) formFieldLocalized(loc types.Localizer, v any, name string, errs FieldErrors, attrs ...any) (template.HTML, error) {
+	id, given, err := fieldAttributes(name, attrs)
+	if err != nil {
+		return "", err
+	}
+
 	p, err := f.plan(loc, v, errs)
 	if err != nil {
 		return "", err
@@ -327,7 +334,15 @@ func (f *Form) formFieldLocalized(loc types.Localizer, v any, name string, errs 
 		return "", fmt.Errorf("form: no field %q (fields: %s)", name, strings.Join(fieldNames(p.fields), ", "))
 	}
 
-	return f.renderField(p, field)
+	if field.Type == types.FieldTypeGroup && (id != "" || len(given) > 0) {
+		return "", fmt.Errorf("form_field %q: a group has no control to give attributes; give them to its fields", name)
+	}
+
+	if id != "" {
+		field.Id = id
+	}
+
+	return f.renderField(p, field, given...)
 }
 
 // formOpen is form_open: the opening form tag of v with its hidden

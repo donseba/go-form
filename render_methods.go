@@ -22,9 +22,16 @@ func (f *Form) Render(loc Localizer, model any, errs FieldErrors) (template.HTML
 
 // Field renders the field named name of model (as rendered, such as
 // "address.city") with its label, description and errors, translated for
-// loc: form_field_localized.
-func (f *Form) Field(loc Localizer, model any, name string, errs FieldErrors) (template.HTML, error) {
-	return f.formFieldLocalized(orDefaultLocalizer(loc), model, name, errs)
+// loc: form_field_localized. attrs are more attributes of its control, if
+// any: name/value pairs and template.HTMLAttr values:
+//
+//	field, err := forms.Field(loc, model, "amount", errs, "inputmode", "decimal")
+//
+// An id takes the place of the field's, also for its label; class, style and
+// aria-describedby add to the theme's; other attributes replace those of the
+// control. name, type and value cannot be given: they come from the model.
+func (f *Form) Field(loc Localizer, model any, name string, errs FieldErrors, attrs ...any) (template.HTML, error) {
+	return f.formFieldLocalized(orDefaultLocalizer(loc), model, name, errs, attrs...)
 }
 
 // Open renders the opening form tag of model, made with WithInfo, with
