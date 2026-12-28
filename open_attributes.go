@@ -34,12 +34,23 @@ import (
 // (on…), which needs a trusted template.HTMLAttr. A nil value renders the
 // name alone, as for novalidate.
 
-// formAttribute is one attribute a template gives the opening form tag. A
-// bare attribute, such as novalidate, has a name only.
+// formAttribute is one attribute a template gives a tag. A bare attribute, such as novalidate, has a name only.
 type formAttribute struct {
 	name  string
 	value string
 	bare  bool
+}
+
+// write writes the attribute to out, after a space.
+func (a formAttribute) write(out *strings.Builder) {
+	out.WriteString(" ")
+	out.WriteString(a.name)
+
+	if !a.bare {
+		out.WriteString(`="`)
+		out.WriteString(template.HTMLEscapeString(a.value))
+		out.WriteString(`"`)
+	}
 }
 
 // metadataAttributes are the attributes the form metadata sets, with where
@@ -53,10 +64,26 @@ var metadataAttributes = map[string]string{
 // attributeNamePattern is the attribute name a name/value pair may give.
 var attributeNamePattern = regexp.MustCompile(`^[A-Za-z_:@][A-Za-z0-9_:.@-]*$`)
 
-// openAttributes reads the attributes a template gives form_open: name and
-// value pairs, and template.HTMLAttr values. nil arguments are skipped, so
-// an optional attribute can be left out.
+// openAttributes reads the attributes a template gives form_open.
 func openAttributes(args []any) ([]formAttribute, error) {
+	attrs, err := readAttributes(args)
+	if err != nil {
+		return nil, fmt.Errorf("form_open: %w", err)
+	}
+
+	for _, attr := range attrs {
+		if source, ok := metadataAttributes[strings.ToLower(attr.name)]; ok {
+			return nil, fmt.Errorf("form_open: the %s attribute comes from the form metadata (%s)", attr.name, source)
+		}
+	}
+
+	return attrs, nil
+}
+
+// readAttributes reads the attributes a template gives form_open or
+// form_field: name and value pairs, and template.HTMLAttr values. nil
+// arguments are skipped, so an optional attribute can be left out.
+func readAttributes(args []any) ([]formAttribute, error) {
 	var attrs []formAttribute
 
 	for i := 0; i < len(args); i++ {
@@ -72,7 +99,7 @@ func openAttributes(args []any) ([]formAttribute, error) {
 			attrs = append(attrs, parsed...)
 		case string:
 			if i+1 >= len(args) {
-				return nil, fmt.Errorf("form_open: attribute %q has no value", arg)
+				return nil, fmt.Errorf("attribute %q has no value", arg)
 			}
 
 			attr, err := pairAttribute(arg, args[i+1])
@@ -83,13 +110,7 @@ func openAttributes(args []any) ([]formAttribute, error) {
 			attrs = append(attrs, attr)
 			i++
 		default:
-			return nil, fmt.Errorf("form_open: want name/value pairs or template.HTMLAttr, got %T", arg)
-		}
-	}
-
-	for _, attr := range attrs {
-		if source, ok := metadataAttributes[strings.ToLower(attr.name)]; ok {
-			return nil, fmt.Errorf("form_open: the %s attribute comes from the form metadata (%s)", attr.name, source)
+			return nil, fmt.Errorf("want name/value pairs or template.HTMLAttr, got %T", arg)
 		}
 	}
 
@@ -99,11 +120,11 @@ func openAttributes(args []any) ([]formAttribute, error) {
 // pairAttribute is the attribute of a name/value pair.
 func pairAttribute(name string, value any) (formAttribute, error) {
 	if !attributeNamePattern.MatchString(name) {
-		return formAttribute{}, fmt.Errorf("form_open: %q is not an attribute name", name)
+		return formAttribute{}, fmt.Errorf("%q is not an attribute name", name)
 	}
 
 	if strings.HasPrefix(strings.ToLower(name), "on") {
-		return formAttribute{}, fmt.Errorf("form_open: set the event handler %s with a template.HTMLAttr", name)
+		return formAttribute{}, fmt.Errorf("set the event handler %s with a template.HTMLAttr", name)
 	}
 
 	switch v := value.(type) {
@@ -130,7 +151,7 @@ func parseAttributes(markup string) ([]formAttribute, error) {
 
 		name := markup[start:i]
 		if name == "" {
-			return nil, fmt.Errorf("form_open: cannot read the attributes %q", markup)
+			return nil, fmt.Errorf("cannot read the attributes %q", markup)
 		}
 
 		i = skipSpace(markup, i)
@@ -160,7 +181,7 @@ func attributeValue(markup string, i int) (string, int, error) {
 
 		end := strings.IndexByte(markup[i+1:], quote)
 		if end < 0 {
-			return "", 0, fmt.Errorf("form_open: unclosed quote in the attributes %q", markup)
+			return "", 0, fmt.Errorf("unclosed quote in the attributes %q", markup)
 		}
 
 		return markup[i+1 : i+1+end], i + end + 2, nil
@@ -255,16 +276,7 @@ func buildOpenTag(themeClass string, info map[string]string, attrs []formAttribu
 	var extra strings.Builder
 
 	for _, lower := range order {
-		attr := last[lower]
-
-		extra.WriteString(" ")
-		extra.WriteString(attr.name)
-
-		if !attr.bare {
-			extra.WriteString(`="`)
-			extra.WriteString(template.HTMLEscapeString(attr.value))
-			extra.WriteString(`"`)
-		}
+		last[lower].write(&extra)
 	}
 
 	//nolint:gosec // Checked names around escaped values.

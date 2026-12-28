@@ -187,7 +187,9 @@ func (f *Form) enableTranslation(fn TranslationFunc) {
 //     localizer model errors renders it translated.
 //   - form_field model "Email" errors renders one field with its label,
 //     description and errors (form_field_localized localizer model "Email"
-//     errors), so a template can lay out the fields itself.
+//     errors), so a template can lay out the fields itself. It takes
+//     attributes for the control after the errors, as form_open does, such
+//     as form_field model "Amount" errors "inputmode" "decimal"; see Field.
 //   - form_errors errors "Email" returns the messages of one field.
 //   - form_open model renders the opening form tag with the hidden fields
 //     (CSRF token, honeypot, Info.Hidden), form_buttons model the submit and cancel
@@ -351,7 +353,7 @@ func (f *Form) SetTheme(name string) {
 	f.themeName = name
 }
 
-func (f *Form) themeFieldHTML(theme *templates.Theme, loc types.Localizer, field types.FormField, errorMap map[string][]string) (template.HTML, error) {
+func (f *Form) themeFieldHTML(theme *templates.Theme, loc types.Localizer, field types.FormField, errorMap map[string][]string, attrs ...formAttribute) (template.HTML, error) {
 	// Render label. A single checkbox renders its own label next to the box;
 	// a group of radio buttons or checkboxes is a fieldset, its label the
 	// legend.
@@ -393,6 +395,11 @@ func (f *Form) themeFieldHTML(theme *templates.Theme, loc types.Localizer, field
 	default:
 		return "", fmt.Errorf("unsupported field type %q for theme renderer", field.Type)
 	}
+	if err != nil {
+		return "", err
+	}
+
+	control, err = addControlAttributes(control, field, attrs)
 	if err != nil {
 		return "", err
 	}
